@@ -12,9 +12,9 @@
 ## Стек
 
 - База данных: PostgreSQL
-- Бэкенд: Python (фреймворк уточняется)
+- Бэкенд: Python, FastAPI, SQLAlchemy (ORM), Alembic (миграции)
 - Фронтенд: React + TypeScript (предварительно)
-- Качество кода: ESLint, Prettier, Ruff
+- Качество кода: ESLint и Prettier (фронтенд), Ruff (бэкенд)
 - CI/CD: GitHub Actions
 
 ## Структура репозитория
