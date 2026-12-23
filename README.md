@@ -32,3 +32,13 @@
 ## Как запустить
 
 Будет добавлено после настройки каркаса приложения.
+
+## Как запустить бэкенд
+
+    cd backend
+    python -m venv .venv
+    .venv\Scripts\Activate.ps1
+    pip install -r requirements.txt
+    fastapi dev main.py
+
+Swagger с описанием адресов: http://127.0.0.1:8000/docs
