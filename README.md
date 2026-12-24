@@ -35,10 +35,16 @@
 
 ## Как запустить бэкенд
 
-    cd backend
-    python -m venv .venv
-    .venv\Scripts\Activate.ps1
-    pip install -r requirements.txt
-    fastapi dev main.py
+1. Установить PostgreSQL и создать базу `anime_shop`.
+2. В папке `backend` скопировать `.env.example` в `.env` и указать свой пароль от базы.
+3. Выполнить в PowerShell:
+
+        cd backend
+        python -m venv .venv
+        .venv\Scripts\Activate.ps1
+        pip install -r requirements.txt
+        alembic upgrade head
+        python seed.py
+        fastapi dev main.py
 
 Swagger с описанием адресов: http://127.0.0.1:8000/docs

@@ -1,5 +1,10 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models import Category, Product
 
 app = FastAPI(title="Anime Shop API")
 
@@ -10,19 +15,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-CATEGORIES = [
-    {"id": 1, "name": "Фигурки", "description": "Коллекционные фигурки"},
-    {"id": 2, "name": "Постеры", "description": "Постеры по аниме"},
-]
 
-PRODUCTS = [
-    {"id": 1, "name": "Фигурка Наруто", "description": "Высота 20 см", "price": 2500, "stock": 5,
-     "image_url": "https://placehold.co/400", "category_id": 1, "is_active": True},
-    {"id": 2, "name": "Постер Атака титанов", "description": "Формат А2", "price": 600, "stock": 0,
-     "image_url": "https://placehold.co/400", "category_id": 2, "is_active": True},
-    {"id": 3, "name": "Фигурка Луффи", "description": "Высота 18 см", "price": 3200, "stock": 3,
-     "image_url": "https://placehold.co/400", "category_id": 1, "is_active": True},
-]
+def category_to_dict(c: Category) -> dict:
+    return {"id": c.id, "name": c.name, "description": c.description}
+
+
+def product_to_dict(p: Product) -> dict:
+    return {
+        "id": p.id,
+        "name": p.name,
+        "description": p.description,
+        "price": float(p.price),
+        "stock": p.stock,
+        "image_url": p.image_url,
+        "category_id": p.category_id,
+        "is_active": p.is_active,
+    }
 
 
 @app.get("/api/health")
@@ -31,8 +39,9 @@ def health():
 
 
 @app.get("/api/categories")
-def get_categories():
-    return CATEGORIES
+def get_categories(db: Session = Depends(get_db)):
+    categories = db.scalars(select(Category).order_by(Category.id)).all()
+    return [category_to_dict(c) for c in categories]
 
 
 @app.get("/api/products")
@@ -43,34 +52,45 @@ def get_products(
     max_price: float | None = None,
     in_stock: bool = False,
     sort: str = "new",
-    page: int = 1,
-    limit: int = 12,
+    page: int = Query(1, ge=1),
+    limit: int = Query(12, ge=1, le=100),
+    db: Session = Depends(get_db),
 ):
-    items = [p for p in PRODUCTS if p["is_active"]]
+    stmt = select(Product).where(Product.is_active.is_(True))
     if search:
-        items = [p for p in items if search.lower() in p["name"].lower()]
+        stmt = stmt.where(Product.name.ilike(f"%{search}%"))
     if category_id:
-        items = [p for p in items if p["category_id"] == category_id]
+        stmt = stmt.where(Product.category_id == category_id)
     if min_price is not None:
-        items = [p for p in items if p["price"] >= min_price]
+        stmt = stmt.where(Product.price >= min_price)
     if max_price is not None:
-        items = [p for p in items if p["price"] <= max_price]
+        stmt = stmt.where(Product.price <= max_price)
     if in_stock:
-        items = [p for p in items if p["stock"] > 0]
+        stmt = stmt.where(Product.stock > 0)
+
+    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+
     if sort == "price_asc":
-        items.sort(key=lambda p: p["price"])
+        stmt = stmt.order_by(Product.price.asc(), Product.id)
     elif sort == "price_desc":
-        items.sort(key=lambda p: p["price"], reverse=True)
+        stmt = stmt.order_by(Product.price.desc(), Product.id)
     elif sort == "name":
-        items.sort(key=lambda p: p["name"])
-    total = len(items)
-    start = (page - 1) * limit
-    return {"items": items[start:start + limit], "total": total, "page": page, "limit": limit}
+        stmt = stmt.order_by(Product.name, Product.id)
+    else:
+        stmt = stmt.order_by(Product.created_at.desc(), Product.id.desc())
+
+    items = db.scalars(stmt.offset((page - 1) * limit).limit(limit)).all()
+    return {
+        "items": [product_to_dict(p) for p in items],
+        "total": total,
+        "page": page,
+        "limit": limit,
+    }
 
 
 @app.get("/api/products/{product_id}")
-def get_product(product_id: int):
-    for p in PRODUCTS:
-        if p["id"] == product_id and p["is_active"]:
-            return p
-    raise HTTPException(status_code=404, detail="Товар не найден")
+def get_product(product_id: int, db: Session = Depends(get_db)):
+    product = db.get(Product, product_id)
+    if product is None or not product.is_active:
+        raise HTTPException(status_code=404, detail="Товар не найден")
+    return product_to_dict(product)
