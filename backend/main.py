@@ -1,10 +1,19 @@
-from fastapi import Depends, FastAPI, HTTPException, Query
+
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from auth import create_access_token, hash_password, verify_password
 from database import get_db
-from models import Category, Product
+from dependencies import get_current_user
+from models import Category, Product, User
+from schemas import (
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
+)
 
 app = FastAPI(title="Anime Shop API")
 
@@ -37,6 +46,70 @@ def product_to_dict(p: Product) -> dict:
 def health():
     return {"status": "ok"}
 
+@app.get("/api/auth/me", response_model=UserResponse)
+def get_my_profile(
+    current_user: User = Depends(get_current_user),
+):
+    return current_user
+
+@app.post(
+    "/api/auth/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register(
+    data: RegisterRequest,
+    db: Session = Depends(get_db),
+):
+    existing_user = db.scalar(
+        select(User).where(User.email == data.email)
+    )
+
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Пользователь с таким email уже существует",
+        )
+
+    user = User(
+        name=data.name,
+        email=data.email,
+        password_hash=hash_password(data.password),
+        role="customer",
+    )
+
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    return user
+
+
+@app.post("/api/auth/login", response_model=TokenResponse)
+def login(
+    data: LoginRequest,
+    db: Session = Depends(get_db),
+):
+    user = db.scalar(
+        select(User).where(User.email == data.email)
+    )
+
+    if user is None or not verify_password(
+        data.password, user.password_hash
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверный email или пароль",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    access_token = create_access_token(user.id)
+
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+    }
+
 
 @app.get("/api/categories")
 def get_categories(db: Session = Depends(get_db)):
@@ -57,6 +130,7 @@ def get_products(
     db: Session = Depends(get_db),
 ):
     stmt = select(Product).where(Product.is_active.is_(True))
+
     if search:
         stmt = stmt.where(Product.name.ilike(f"%{search}%"))
     if category_id:
@@ -80,6 +154,7 @@ def get_products(
         stmt = stmt.order_by(Product.created_at.desc(), Product.id.desc())
 
     items = db.scalars(stmt.offset((page - 1) * limit).limit(limit)).all()
+
     return {
         "items": [product_to_dict(p) for p in items],
         "total": total,
@@ -91,6 +166,8 @@ def get_products(
 @app.get("/api/products/{product_id}")
 def get_product(product_id: int, db: Session = Depends(get_db)):
     product = db.get(Product, product_id)
+
     if product is None or not product.is_active:
         raise HTTPException(status_code=404, detail="Товар не найден")
+
     return product_to_dict(product)
