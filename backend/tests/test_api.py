@@ -1,4 +1,7 @@
 
+from auth import create_access_token
+
+
 def test_health(client):
     response = client.get("/api/health")
 
@@ -77,7 +80,27 @@ def test_categories(client, test_category):
 def test_cart_requires_authentication(client):
     response = client.get("/api/cart")
 
-    assert response.status_code in (401, 403)
+    assert response.status_code == 401
+
+
+def test_invalid_token_rejected(client):
+    response = client.get(
+        "/api/cart",
+        headers={"Authorization": "Bearer invalid-token"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_nonexistent_user_token_rejected(client):
+    token = create_access_token(999999)
+
+    response = client.get(
+        "/api/cart",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
 
 
 def test_add_to_cart(client, registered_user, test_product):
@@ -173,7 +196,6 @@ def test_cancel_order_restores_stock_once(
     registered_admin,
     test_product,
 ):
-    # Добавляем два товара в корзину.
     cart_response = client.post(
         "/api/cart/items",
         headers=registered_user["headers"],
@@ -185,7 +207,6 @@ def test_cancel_order_restores_stock_once(
 
     assert cart_response.status_code == 201
 
-    # Оформляем заказ.
     order_response = client.post(
         "/api/orders",
         headers=registered_user["headers"],
@@ -200,14 +221,12 @@ def test_cancel_order_restores_stock_once(
 
     order_id = order_response.json()["id"]
 
-    # После оформления двух товаров на складе должно остаться восемь.
     product_response = client.get(
         f"/api/products/{test_product.id}"
     )
 
     assert product_response.json()["stock"] == 8
 
-    # Администратор отменяет заказ.
     cancel_response = client.patch(
         f"/api/admin/orders/{order_id}/status",
         headers=registered_admin["headers"],
@@ -217,14 +236,12 @@ def test_cancel_order_restores_stock_once(
     assert cancel_response.status_code == 200
     assert cancel_response.json()["status"] == "cancelled"
 
-    # Остаток восстановлен.
     product_response = client.get(
         f"/api/products/{test_product.id}"
     )
 
     assert product_response.json()["stock"] == 10
 
-    # Повторная отмена не должна повторно возвращать товар.
     repeated_cancel_response = client.patch(
         f"/api/admin/orders/{order_id}/status",
         headers=registered_admin["headers"],
@@ -239,3 +256,26 @@ def test_cancel_order_restores_stock_once(
     )
 
     assert product_response.json()["stock"] == 10
+
+def test_registration_cannot_assign_admin_role(client):
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Попытка стать админом",
+            "email": "fake-admin@example.com",
+            "password": "TestPassword123",
+            "role": "admin",
+        },
+    )
+
+    assert response.status_code == 422
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "fake-admin@example.com",
+            "password": "TestPassword123",
+        },
+    )
+
+    assert login_response.status_code == 401
