@@ -78,4 +78,9 @@ export const api: Shop = {
 
   receipt: (id) => request("/orders/" + id),
   pay: (id) => request("/orders/" + id + "/pay", "POST"),
+  favorites: () => request("/favorites"),
+  addFavorite: (product_id) =>
+    request("/favorites", "POST", { product_id }),
+  removeFavorite: (product_id) =>
+    request("/favorites/" + product_id, "DELETE"),
 };

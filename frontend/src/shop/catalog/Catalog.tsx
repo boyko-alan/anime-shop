@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useShop } from "../useShop";
-import { Buy, Dialog, Empty, Picture, useLoad } from "../ui";
+import { Buy, Dialog, Empty, FavoriteButton, Picture, useLoad } from "../ui";
 import { countLabel, rub } from "../model";
 const icons: Record<string, typeof Box> = {
   Фигурки: Box,
@@ -211,11 +211,19 @@ export function Catalog() {
           <div className="grid">
             {data.items.map((p) => (
               <article key={p.id} className="card">
-                <Link to={"/products/" + p.id} state={{ back: "/?" + query }}>
-                  <div className="visual">
+                <div className="visual">
+                  <Link
+                    className="visualLink"
+                    to={"/products/" + p.id}
+                    state={{ back: "/?" + query }}
+                    aria-label={"Открыть товар: " + p.name}
+                  >
                     <Picture name={p.name} url={p.image_url} />
-                    {p.stock === 0 && <span className="badge">Распродано</span>}
-                  </div>
+                  </Link>
+                  {p.stock === 0 && <span className="badge">Распродано</span>}
+                  <FavoriteButton id={p.id} name={p.name} />
+                </div>
+                <Link to={"/products/" + p.id} state={{ back: "/?" + query }}>
                   <h2>{p.name}</h2>
                 </Link>
                 <strong className="price">{rub(p.price)}</strong>

@@ -9,6 +9,12 @@ export type Product = {
   category_id: number;
   is_active: boolean;
 };
+export type Favorite = {
+  id: number;
+  product_id: number;
+  created_at: string;
+  product: Product;
+};
 export type Listing = {
   items: Product[];
   total: number;
@@ -51,6 +57,9 @@ export interface Shop {
   update(id: number, quantity: number): Promise<CartLine>;
   remove(id?: number): Promise<void>;
   order(data: Delivery): Promise<Order>;
+  favorites(): Promise<Favorite[]>;
+  addFavorite(product_id: number): Promise<Favorite>;
+  removeFavorite(product_id: number): Promise<void>;
   orders(): Promise<Order[]>;
   receipt(id: number): Promise<Order>;
   pay(id: number): Promise<Order>;

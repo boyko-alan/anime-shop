@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ImageOff,
+  Heart,
   Minus,
   Plus,
   X,
@@ -187,6 +188,41 @@ export function Buy({
     </div>
   );
 }
+export function FavoriteButton({
+  id,
+  name,
+  className = "",
+}: {
+  id: number;
+  name: string;
+  className?: string;
+}) {
+  const { favorites, mutateFavorite, shop, busy } = useShop();
+  const active = favorites.some((item) => item.product_id === id);
+
+  return (
+    <button
+      type="button"
+      className={`favoriteButton ${active ? "active" : ""} ${className}`}
+      aria-label={
+        active
+          ? "Убрать из избранного: " + name
+          : "Добавить в избранное: " + name
+      }
+      aria-pressed={active}
+      disabled={busy}
+      onClick={() =>
+        mutateFavorite(
+          () => (active ? shop.removeFavorite(id) : shop.addFavorite(id)),
+          active ? "Удалено из избранного" : "Добавлено в избранное",
+        )
+      }
+    >
+      <Heart fill={active ? "currentColor" : "none"} />
+    </button>
+  );
+}
+
 export function Empty({
   title,
   hint,
