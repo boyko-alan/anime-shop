@@ -3,16 +3,34 @@ from decimal import Decimal
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+)
 
 
-class RegisterRequest(BaseModel):
+class StrictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class RegisterRequest(StrictRequest):
     name: str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
 
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Имя должно содержать минимум 2 символа")
+        return value
 
-class LoginRequest(BaseModel):
+
+class LoginRequest(StrictRequest):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
 
@@ -34,13 +52,13 @@ class TokenResponse(BaseModel):
 # Схемы корзины
 
 
-class CartItemCreate(BaseModel):
+class CartItemCreate(StrictRequest):
     product_id: int = Field(gt=0)
-    quantity: int = Field(default=1, ge=1)
+    quantity: int = Field(default=1, ge=1, le=100)
 
 
-class CartItemUpdate(BaseModel):
-    quantity: int = Field(ge=1)
+class CartItemUpdate(StrictRequest):
+    quantity: int = Field(ge=1, le=100)
 
 
 class CartItemResponse(BaseModel):
@@ -63,13 +81,21 @@ class CartResponse(BaseModel):
 # Схемы заказов
 
 
-class OrderCreate(BaseModel):
+class OrderCreate(StrictRequest):
     delivery_address: str = Field(min_length=5, max_length=1000)
     delivery_method: Literal["courier", "pickup"]
     payment_method: Literal["card", "cash_on_delivery"]
 
+    @field_validator("delivery_address")
+    @classmethod
+    def validate_delivery_address(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Адрес должен содержать минимум 5 символов")
+        return value
 
-class OrderStatusUpdate(BaseModel):
+
+class OrderStatusUpdate(StrictRequest):
     status: Literal[
         "pending",
         "paid",
