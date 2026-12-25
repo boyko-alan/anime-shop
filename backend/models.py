@@ -153,9 +153,7 @@ class Order(Base):
     )
 
     delivery_address: Mapped[str | None] = mapped_column(Text)
-
     delivery_method: Mapped[str | None] = mapped_column(String(30))
-
     payment_method: Mapped[str | None] = mapped_column(String(30))
 
     created_at: Mapped[datetime] = mapped_column(
@@ -177,6 +175,10 @@ class OrderItem(Base):
         CheckConstraint("quantity >= 1", name="ck_order_items_quantity"),
         CheckConstraint("price >= 0", name="ck_order_items_price"),
         CheckConstraint("subtotal >= 0", name="ck_order_items_subtotal"),
+        CheckConstraint(
+            "subtotal = price * quantity",
+            name="ck_order_items_subtotal_matches_price",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -201,9 +203,7 @@ class OrderItem(Base):
         nullable=False,
     )
 
-    quantity: Mapped[int] = mapped_column(
-        nullable=False,
-    )
+    quantity: Mapped[int] = mapped_column(nullable=False)
 
     subtotal: Mapped[Decimal] = mapped_column(
         Numeric(10, 2),
