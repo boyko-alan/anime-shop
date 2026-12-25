@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from auth import create_access_token, hash_password, verify_password
 from database import get_db
-from dependencies import get_current_user
+from dependencies import get_current_user, get_current_admin
 from models import Category, Product, User
 from schemas import (
     LoginRequest,
@@ -49,6 +49,12 @@ def health():
 @app.get("/api/auth/me", response_model=UserResponse)
 def get_my_profile(
     current_user: User = Depends(get_current_user),
+):
+    return current_user
+
+@app.get("/api/admin/me", response_model=UserResponse)
+def get_admin_profile(
+    current_user: User = Depends(get_current_admin),
 ):
     return current_user
 
