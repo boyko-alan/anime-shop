@@ -511,35 +511,69 @@ def update_order_status(
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    order = db.scalar(
-        select(Order)
-        .options(selectinload(Order.items))
-        .where(Order.id == order_id)
-    )
-
-    if order is None:
-        raise HTTPException(status_code=404, detail="Заказ не найден")
-
-    allowed_transitions = {
-        "pending": {"paid", "cancelled"},
-        "paid": {"processing", "cancelled"},
-        "processing": {"shipped", "cancelled"},
-        "shipped": {"delivered"},
-        "delivered": set(),
-        "cancelled": set(),
-    }
-
-    if data.status == order.status:
-        return order
-
-    if data.status not in allowed_transitions[order.status]:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Нельзя изменить статус с '{order.status}' на '{data.status}'",
+    try:
+        # Блокируем заказ, чтобы два одновременных запроса
+        # не выполнили отмену и возврат остатков дважды.
+        order = db.scalar(
+            select(Order)
+            .options(selectinload(Order.items))
+            .where(Order.id == order_id)
+            .with_for_update()
         )
 
-    order.status = data.status
-    db.commit()
-    db.refresh(order)
+        if order is None:
+            raise HTTPException(status_code=404, detail="Заказ не найден")
 
-    return order
+        allowed_transitions = {
+            "pending": {"paid", "cancelled"},
+            "paid": {"processing", "cancelled"},
+            "processing": {"shipped", "cancelled"},
+            "shipped": {"delivered"},
+            "delivered": set(),
+            "cancelled": set(),
+        }
+
+        if data.status == order.status:
+            return order
+
+        if data.status not in allowed_transitions[order.status]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Нельзя изменить статус с '{order.status}' на '{data.status}'",
+            )
+
+        if data.status == "cancelled":
+            product_ids = [item.product_id for item in order.items]
+
+            products = db.scalars(
+                select(Product)
+                .where(Product.id.in_(product_ids))
+                .order_by(Product.id)
+                .with_for_update()
+            ).all()
+
+            products_by_id = {
+                product.id: product for product in products
+            }
+
+            for item in order.items:
+                product = products_by_id.get(item.product_id)
+
+                if product is None:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Товар с ID {item.product_id} не найден",
+                    )
+
+                product.stock += item.quantity
+
+        order.status = data.status
+
+        db.commit()
+        db.refresh(order)
+
+        return order
+
+    except Exception:
+        db.rollback()
+        raise
