@@ -577,3 +577,6 @@ def update_order_status(
     except Exception:
         db.rollback()
         raise
+
+from favorites import router as favorites_router
+app.include_router(favorites_router)
