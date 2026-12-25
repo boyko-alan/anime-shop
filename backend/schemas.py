@@ -1,3 +1,6 @@
+
+from decimal import Decimal
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -24,3 +27,32 @@ class UserResponse(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+# Схемы корзины
+
+
+class CartItemCreate(BaseModel):
+    product_id: int = Field(gt=0)
+    quantity: int = Field(default=1, ge=1)
+
+
+class CartItemUpdate(BaseModel):
+    quantity: int = Field(ge=1)
+
+
+class CartItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    product_id: int
+    product_name: str
+    price: Decimal
+    quantity: int
+    subtotal: Decimal
+
+
+class CartResponse(BaseModel):
+    items: list[CartItemResponse]
+    total_items: int
+    total_price: Decimal
