@@ -34,7 +34,10 @@ export function createDemo(key = "anime-shop:demo-v1"): Shop {
   let orders: Order[] = [];
   try {
     const saved = sessionStorage.getItem(key);
-    if (saved) ({ products, quantities, orders } = JSON.parse(saved));
+    if (saved) {
+      ({ products, quantities, orders } = JSON.parse(saved));
+      orders = orders.map((order) => ({ ...order, created_at: order.created_at || "" }));
+    }
   } catch {
     /* Private file previews can deny storage. */
   }
@@ -141,6 +144,7 @@ export function createDemo(key = "anime-shop:demo-v1"): Shop {
         ...data,
         id: 1001 + orders.length,
         status: "pending",
+        created_at: new Date().toISOString(),
         items,
         total_price,
       };
@@ -150,6 +154,7 @@ export function createDemo(key = "anime-shop:demo-v1"): Shop {
       save();
       return order;
     },
+    orders: async () => [...orders].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "") || b.id - a.id),
     receipt: async (id) => receipt(id),
     async pay(id) {
       const order = receipt(id);

@@ -997,3 +997,157 @@
     transition: none !important;
   }
 }
+
+/* Order history */
+.store .ordersPage {
+  padding-bottom: 30px;
+}
+
+.store .ordersPage .heading p {
+  margin-top: 8px;
+  color: var(--dim);
+  font-size: 15px;
+}
+
+.store .ordersList {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.store .orderCard {
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 5px 24px #19182608;
+}
+
+.store .orderTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid var(--line);
+}
+
+.store .orderTop p {
+  margin-top: 6px;
+  color: var(--dim);
+  font-size: 14px;
+}
+
+.store .orderStatus {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: 20px;
+  background: var(--mist);
+  color: var(--dim);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.store .orderStatus.pending {
+  color: #96620b;
+  background: #fff5dc;
+}
+
+.store .orderStatus.paid {
+  color: #237a4b;
+  background: #e7f7ed;
+}
+
+.store .orderStatus.cancelled {
+  color: #a33b43;
+  background: #fcebed;
+}
+
+.store .orderItems {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 0;
+}
+
+.store .orderItems > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  font-size: 14px;
+}
+
+.store .orderItems > div span:last-child {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.store .orderBottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding-top: 17px;
+  border-top: 1px solid var(--line);
+}
+
+.store .orderBottom > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.store .orderBottom strong {
+  font-size: 20px;
+}
+
+.store .orderDetails {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--violet);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.store .orderDetails:hover {
+  opacity: .75;
+}
+
+@media (max-width: 650px) {
+  .store .orderCard {
+    padding: 17px 15px;
+    border-radius: 15px;
+  }
+
+  .store .orderTop {
+    gap: 10px;
+  }
+
+  .store .orderStatus {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+
+  .store .orderItems > div {
+    font-size: 13px;
+  }
+
+  .store .orderBottom strong {
+    font-size: 18px;
+  }
+
+  .store .orderDetails {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 370px) {
+  .store .orderBottom {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

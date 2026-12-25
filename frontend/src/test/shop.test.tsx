@@ -219,3 +219,61 @@ it("Не затирает корзину при отказе склада", asyn
   );
   expect((await shop.cart()).total_items).toBe(3);
 });
+
+it("Показывает историю заказов авторизованного пользователя", async () => {
+  const shop = createDemo();
+  await shop.add(1, 1);
+  const order = await shop.order({
+    delivery_method: "courier",
+    payment_method: "card",
+    delivery_address: "Тестовый адрес",
+  });
+
+  start("/orders", shop);
+
+  expect(
+    await screen.findByRole("heading", { name: "История заказов" }),
+  ).toBeVisible();
+  expect(await screen.findByText(`Заказ №${order.id}`)).toBeVisible();
+  expect(screen.getByText("Ожидает оплаты")).toBeVisible();
+});
+
+it("Отображает заказы в порядке, полученном от хранилища", async () => {
+  const shop = createDemo();
+  await shop.add(1, 1);
+  const order = await shop.order({
+    delivery_method: "courier",
+    payment_method: "card",
+    delivery_address: "Тестовый адрес",
+  });
+
+  const older = { ...order, id: 1001, created_at: "2026-01-01T10:00:00Z" };
+  const newer = { ...order, id: 1002, created_at: "2026-12-01T10:00:00Z" };
+  vi.spyOn(shop, "orders").mockResolvedValue([newer, older]);
+
+  start("/orders", shop);
+
+  const cards = await screen.findAllByRole("article");
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).toHaveTextContent("Заказ №1002");
+  expect(cards[1]).toHaveTextContent("Заказ №1001");
+});
+
+it("Не загружает историю заказов без авторизации", async () => {
+  const shop = createDemo();
+  const orders = vi.spyOn(shop, "orders");
+  sessionStorage.removeItem(sessionKey);
+
+  render(
+    <MemoryRouter initialEntries={["/orders"]}>
+      <App shop={shop} />
+    </MemoryRouter>,
+  );
+
+  expect(
+    screen.getByRole("heading", { name: "История заказов" }),
+  ).toBeVisible();
+  expect(screen.getByText("Войдите, чтобы посмотреть свои заказы.")).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Войти" })[1]).toBeVisible();
+  expect(orders).not.toHaveBeenCalled();
+});

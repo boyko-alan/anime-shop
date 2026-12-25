@@ -37,6 +37,7 @@ export type Order = Delivery & {
   id: number;
   status: string;
   total_price: string | number;
+  created_at: string;
   items: CartLine[];
 };
 export type Credentials = { email: string; password: string; name?: string };
@@ -50,6 +51,7 @@ export interface Shop {
   update(id: number, quantity: number): Promise<CartLine>;
   remove(id?: number): Promise<void>;
   order(data: Delivery): Promise<Order>;
+  orders(): Promise<Order[]>;
   receipt(id: number): Promise<Order>;
   pay(id: number): Promise<Order>;
 }

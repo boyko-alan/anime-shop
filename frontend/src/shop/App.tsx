@@ -12,7 +12,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { Search, ShoppingBag, UserRound, LogOut, Check, X } from "lucide-react";
+import { Search, ShoppingBag, UserRound, LogOut, Check, X, ClipboardList } from "lucide-react";
 import { Context, useShop } from "./useShop";
 import { empty, message, type Shop } from "./model";
 import { sessionKey } from "./api";
@@ -21,6 +21,7 @@ import { Catalog } from "./catalog/Catalog";
 import { ProductPage } from "./product/Product";
 import { Cart } from "./cart/Cart";
 import { Checkout, Receipt } from "./checkout/Checkout";
+import { Orders } from "./orders/Orders";
 
 function SearchBox({ initial }: { initial: string }) {
   const [term, set] = useState(initial);
@@ -87,6 +88,18 @@ function Header({ logout }: { logout: () => void }) {
           </b>
         </Link>
         <SearchBox key={location.key} initial={query} />
+        {signed && (
+
+          <Link className="account ordersLink" to="/orders" aria-label="История заказов">
+
+            <ClipboardList />
+
+            <span>Заказы</span>
+
+          </Link>
+
+        )}
+
         {demo ? (
           <span className="demo">Демо</span>
         ) : (
@@ -249,7 +262,7 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
       products: "Товар",
       cart: "Корзина",
       checkout: "Оформление заказа",
-      orders: "Заказ",
+      orders: pathname === "/orders" ? "История заказов" : "Заказ",
     };
     document.title =
       (pages[pathname.split("/")[1]] || "Каталог") + " — Anime Shop";
@@ -332,6 +345,7 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
             <Route path="/products/:id" element={<ProductPage />} />
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Checkout />} />
+            <Route path="/orders" element={<Orders />} />
             <Route path="/orders/:id" element={<Receipt />} />
             <Route
               path="*"

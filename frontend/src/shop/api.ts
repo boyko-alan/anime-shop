@@ -74,6 +74,8 @@ export const api: Shop = {
   remove: (id) =>
     request(id === undefined ? "/cart" : "/cart/items/" + id, "DELETE"),
   order: (data) => request("/orders", "POST", data),
+  orders: () => request("/orders"),
+
   receipt: (id) => request("/orders/" + id),
   pay: (id) => request("/orders/" + id + "/pay", "POST"),
 };
