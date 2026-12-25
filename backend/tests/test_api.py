@@ -1,3 +1,4 @@
+
 def test_health(client):
     response = client.get("/api/health")
 
@@ -164,3 +165,77 @@ def test_admin_route_forbidden_for_customer(
     )
 
     assert response.status_code == 403
+
+
+def test_cancel_order_restores_stock_once(
+    client,
+    registered_user,
+    registered_admin,
+    test_product,
+):
+    # Добавляем два товара в корзину.
+    cart_response = client.post(
+        "/api/cart/items",
+        headers=registered_user["headers"],
+        json={
+            "product_id": test_product.id,
+            "quantity": 2,
+        },
+    )
+
+    assert cart_response.status_code == 201
+
+    # Оформляем заказ.
+    order_response = client.post(
+        "/api/orders",
+        headers=registered_user["headers"],
+        json={
+            "delivery_address": "Тестовый адрес, дом 10",
+            "delivery_method": "courier",
+            "payment_method": "card",
+        },
+    )
+
+    assert order_response.status_code == 201
+
+    order_id = order_response.json()["id"]
+
+    # После оформления двух товаров на складе должно остаться восемь.
+    product_response = client.get(
+        f"/api/products/{test_product.id}"
+    )
+
+    assert product_response.json()["stock"] == 8
+
+    # Администратор отменяет заказ.
+    cancel_response = client.patch(
+        f"/api/admin/orders/{order_id}/status",
+        headers=registered_admin["headers"],
+        json={"status": "cancelled"},
+    )
+
+    assert cancel_response.status_code == 200
+    assert cancel_response.json()["status"] == "cancelled"
+
+    # Остаток восстановлен.
+    product_response = client.get(
+        f"/api/products/{test_product.id}"
+    )
+
+    assert product_response.json()["stock"] == 10
+
+    # Повторная отмена не должна повторно возвращать товар.
+    repeated_cancel_response = client.patch(
+        f"/api/admin/orders/{order_id}/status",
+        headers=registered_admin["headers"],
+        json={"status": "cancelled"},
+    )
+
+    assert repeated_cancel_response.status_code == 200
+    assert repeated_cancel_response.json()["status"] == "cancelled"
+
+    product_response = client.get(
+        f"/api/products/{test_product.id}"
+    )
+
+    assert product_response.json()["stock"] == 10
