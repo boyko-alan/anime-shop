@@ -16,14 +16,13 @@ import {
   Search,
   ShoppingBag,
   UserRound,
-  LogOut,
   Check,
   X,
   ClipboardList,
   Heart,
 } from "lucide-react";
 import { Context, useShop } from "./useShop";
-import { empty, message, type Favorite, type Shop } from "./model";
+import { empty, message, type Favorite, type Shop, type User } from "./model";
 import { sessionKey } from "./api";
 import { Dialog, Empty } from "./ui";
 import { Catalog } from "./catalog/Catalog";
@@ -32,6 +31,7 @@ import { Cart } from "./cart/Cart";
 import { Checkout, Receipt } from "./checkout/Checkout";
 import { Orders } from "./orders/Orders";
 import { Favorites } from "./favorites/Favorites";
+import { Profile } from "./profile/Profile";
 
 function SearchBox({ initial }: { initial: string }) {
   const [term, set] = useState(initial);
@@ -67,7 +67,7 @@ function SearchBox({ initial }: { initial: string }) {
     </form>
   );
 }
-function Header({ logout }: { logout: () => void }) {
+function Header() {
   const { signed, cart, favorites, signIn, demo } = useShop();
   const location = useLocation();
   const query = new URLSearchParams(location.search).get("search") || "";
@@ -109,6 +109,7 @@ function Header({ logout }: { logout: () => void }) {
             {favorites.length > 0 && <b>{favorites.length}</b>}
           </Link>
         )}
+
         {signed && (
           <Link
             className="account ordersLink"
@@ -116,22 +117,28 @@ function Header({ logout }: { logout: () => void }) {
             aria-label="История заказов"
           >
             <ClipboardList />
-
             <span>Заказы</span>
           </Link>
         )}
-
+        {signed && (
+          <Link className="account" to="/profile" aria-label="Профиль">
+            <UserRound />
+            <span>Профиль</span>
+          </Link>
+        )}
         {demo ? (
           <span className="demo">Демо</span>
         ) : (
-          <button
-            className="account"
-            onClick={signed ? logout : signIn}
-            aria-label={signed ? "Выйти" : "Войти"}
-          >
-            {signed ? <LogOut /> : <UserRound />}
-            <span>{signed ? "Выйти" : "Войти"}</span>
-          </button>
+          !signed && (
+            <button
+              className="account"
+              onClick={signIn}
+              aria-label="Войти"
+            >
+              <UserRound />
+              <span>Войти</span>
+            </button>
+          )
         )}
         <Link
           className="cartLink"
@@ -239,12 +246,16 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [favoritesLoading, setFavoritesLoading] = useState(signed);
   const [favoritesError, setFavoritesError] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [userLoading, setUserLoading] = useState(signed);
+  const [userError, setUserError] = useState("");
   const [busy, lock] = useState(false);
   const [loading, setLoading] = useState(signed);
   const [cartError, setError] = useState("");
   const [toast, notify] = useState<{ text: string; error?: boolean }>();
   const seq = useRef(0);
   const favoritesSeq = useRef(0);
+  const userSeq = useRef(0);
   const pending = useRef<null | {
     action: () => Promise<unknown>;
     note?: string;
@@ -284,8 +295,31 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
     }
   }, [shop, signed]);
 
+  const reloadUser = useCallback(async () => {
+    const n = ++userSeq.current;
+    if (!signed) {
+      setUser(null);
+      setUserLoading(false);
+      setUserError("");
+      return;
+    }
+    setUserLoading(true);
+    setUserError("");
+    try {
+      const data = await shop.me();
+      if (n === userSeq.current) setUser(data);
+    } catch (e) {
+      if (n === userSeq.current) setUserError(message(e));
+    } finally {
+      if (n === userSeq.current) setUserLoading(false);
+    }
+  }, [shop, signed]);
   const reset = useCallback(() => {
     seq.current++;
+    userSeq.current++;
+    setUser(null);
+    setUserLoading(false);
+    setUserError("");
     sessionStorage.removeItem(sessionKey);
     setSigned(false);
     setCart(empty);
@@ -305,10 +339,11 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
     window.addEventListener("shop:expired", expired);
     if (signed) void reload();
     void reloadFavorites();
+    void reloadUser();
     return () => {
       window.removeEventListener("shop:expired", expired);
     };
-  }, [signed, reload, reloadFavorites, reset]);
+  }, [signed, reload, reloadFavorites, reloadUser, reset]);
   useEffect(() => {
     window.scrollTo(0, 0);
     notify(undefined);
@@ -318,6 +353,7 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
       checkout: "Оформление заказа",
       orders: pathname === "/orders" ? "История заказов" : "Заказ",
       favorites: "Избранное",
+      profile: "Профиль",
     };
     document.title =
       (pages[pathname.split("/")[1]] || "Каталог") + " — Anime Shop";
@@ -394,6 +430,10 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
         signed,
         cart,
         favorites,
+        user,
+        userLoading,
+        userError,
+        reloadUser,
         favoritesLoading,
         favoritesError,
         reloadFavorites,
@@ -422,12 +462,7 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
         >
           К содержанию
         </a>
-        <Header
-          logout={() => {
-            reset();
-            go("/");
-          }}
-        />
+        <Header />
         <main className="wrap" id="content" tabIndex={-1}>
           <Routes>
             <Route path="/" element={<Catalog />} />
@@ -436,6 +471,17 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/favorites" element={<Favorites />} />
+            <Route
+              path="/profile"
+              element={
+                <Profile
+                  logout={() => {
+                    reset();
+                    go("/");
+                  }}
+                />
+              }
+/>
             <Route path="/orders/:id" element={<Receipt />} />
             <Route
               path="*"

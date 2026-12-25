@@ -56,6 +56,7 @@ export const api: Shop = {
   categories: () => request("/categories", "GET", undefined, false),
   products: (q) => request("/products?" + q, "GET", undefined, false),
   product: (id) => request("/products/" + id, "GET", undefined, false),
+  me: () => request("/auth/me"),
   async login({ name, email, password }) {
     if (name)
       await request("/auth/register", "POST", { name, email, password }, false);
@@ -79,8 +80,6 @@ export const api: Shop = {
   receipt: (id) => request("/orders/" + id),
   pay: (id) => request("/orders/" + id + "/pay", "POST"),
   favorites: () => request("/favorites"),
-  addFavorite: (product_id) =>
-    request("/favorites", "POST", { product_id }),
-  removeFavorite: (product_id) =>
-    request("/favorites/" + product_id, "DELETE"),
+  addFavorite: (product_id) => request("/favorites", "POST", { product_id }),
+  removeFavorite: (product_id) => request("/favorites/" + product_id, "DELETE"),
 };

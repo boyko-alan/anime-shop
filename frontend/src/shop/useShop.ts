@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { Shop, Basket, Favorite } from "./model";
+import type { Shop, Basket, Favorite, User } from "./model";
 export interface Store {
   shop: Shop;
   demo: boolean;
@@ -10,6 +10,10 @@ export interface Store {
   reloadFavorites: () => Promise<void>;
   busy: boolean;
   signed: boolean;
+  user: User | null;
+  userLoading: boolean;
+  userError: string;
+  reloadUser: () => Promise<void>;
   cartError: string;
   loading: boolean;
   reload: () => void;

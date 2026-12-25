@@ -1191,3 +1191,94 @@
   width: 100%;
   height: 100%;
 }
+
+/* User profile */
+.store .profilePage {
+  padding-bottom: 48px;
+}
+
+.store .profileCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  max-width: 680px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.store .profileAvatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 68px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--soft);
+}
+
+.store .profileDetails {
+  display: grid;
+  flex: 1;
+  gap: 20px;
+  min-width: 0;
+}
+
+.store .profileField {
+  display: grid;
+  gap: 6px;
+}
+
+.store .profileField > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.store .profileField strong {
+  overflow-wrap: anywhere;
+}
+
+.store .profileLinks {
+  display: grid;
+  gap: 12px;
+  max-width: 680px;
+  margin-top: 20px;
+}
+
+.store .profileLink {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 17px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: inherit;
+  text-decoration: none;
+  background: var(--surface);
+}
+
+.store .profileLink span {
+  flex: 1;
+}
+
+.store .profileLink:hover {
+  border-color: var(--accent);
+}
+
+@media (max-width: 520px) {
+  .store .profileCard {
+    gap: 16px;
+    padding: 20px;
+  }
+
+  .store .profileAvatar {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+  }
+}

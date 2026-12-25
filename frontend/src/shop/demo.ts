@@ -137,6 +137,12 @@ export function createDemo(key = "anime-shop:demo-v1"): Shop {
     login: async () => {
       throw new Error("В демоверсии вход не требуется");
     },
+    me: async () => ({
+      id: 1,
+      name: "Пользователь демоверсии",
+      email: "demo@anime-shop.local",
+      role: "user",
+    }),
     cart: async () => basket(),
     add: async (id, n) => set(id, (quantities[id] || 0) + n),
     update: async (id, n) => set(id, n),

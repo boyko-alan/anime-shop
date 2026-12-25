@@ -15,6 +15,12 @@ export type Favorite = {
   created_at: string;
   product: Product;
 };
+export type User = {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+};
 export type Listing = {
   items: Product[];
   total: number;
@@ -52,6 +58,7 @@ export interface Shop {
   products(query: URLSearchParams): Promise<Listing>;
   product(id: number): Promise<Product>;
   login(data: Credentials): Promise<string>;
+  me(): Promise<User>;
   cart(): Promise<Basket>;
   add(product_id: number, quantity: number): Promise<CartLine>;
   update(id: number, quantity: number): Promise<CartLine>;
