@@ -39,6 +39,8 @@ class User(Base):
         passive_deletes=True,
     )
 
+    orders: Mapped[list["Order"]] = relationship(back_populates="user")
+
 
 class Category(Base):
     __tablename__ = "categories"
@@ -110,3 +112,104 @@ class CartItem(Base):
 
     user: Mapped["User"] = relationship(back_populates="cart_items")
     product: Mapped["Product"] = relationship(back_populates="cart_items")
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'paid', 'processing', 'shipped', 'delivered', 'cancelled')",
+            name="ck_orders_status",
+        ),
+        CheckConstraint("total_price >= 0", name="ck_orders_total_price"),
+        CheckConstraint(
+            "delivery_method IS NULL OR delivery_method IN ('courier', 'pickup')",
+            name="ck_orders_delivery_method",
+        ),
+        CheckConstraint(
+            "payment_method IS NULL OR payment_method IN ('card', 'cash_on_delivery')",
+            name="ck_orders_payment_method",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+
+    total_price: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2),
+        nullable=False,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+    )
+
+    delivery_address: Mapped[str | None] = mapped_column(Text)
+
+    delivery_method: Mapped[str | None] = mapped_column(String(30))
+
+    payment_method: Mapped[str | None] = mapped_column(String(30))
+
+    created_at: Mapped[datetime] = mapped_column(
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    user: Mapped["User"] = relationship(back_populates="orders")
+
+    items: Mapped[list["OrderItem"]] = relationship(
+        back_populates="order",
+        cascade="all, delete-orphan",
+    )
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+    __table_args__ = (
+        CheckConstraint("quantity >= 1", name="ck_order_items_quantity"),
+        CheckConstraint("price >= 0", name="ck_order_items_price"),
+        CheckConstraint("subtotal >= 0", name="ck_order_items_subtotal"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("orders.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    product_name: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+    )
+
+    price: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2),
+        nullable=False,
+    )
+
+    quantity: Mapped[int] = mapped_column(
+        nullable=False,
+    )
+
+    subtotal: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2),
+        nullable=False,
+    )
+
+    order: Mapped["Order"] = relationship(back_populates="items")
+
+    product: Mapped["Product"] = relationship()
