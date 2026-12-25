@@ -32,6 +32,7 @@ import { Checkout, Receipt } from "./checkout/Checkout";
 import { Orders } from "./orders/Orders";
 import { Favorites } from "./favorites/Favorites";
 import { Profile } from "./profile/Profile";
+import { Admin } from "./admin/Admin";
 
 function SearchBox({ initial }: { initial: string }) {
   const [term, set] = useState(initial);
@@ -354,6 +355,7 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
       orders: pathname === "/orders" ? "История заказов" : "Заказ",
       favorites: "Избранное",
       profile: "Профиль",
+      admin: "Администрирование",
     };
     document.title =
       (pages[pathname.split("/")[1]] || "Каталог") + " — Anime Shop";
@@ -471,6 +473,7 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/favorites" element={<Favorites />} />
+            <Route path="/admin" element={<Admin />} />
             <Route
               path="/profile"
               element={

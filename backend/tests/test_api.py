@@ -389,3 +389,283 @@ def test_add_nonexistent_product_to_favorites_returns_404(
     )
 
     assert response.status_code == 404
+
+
+# Тесты административного управления товарами
+
+
+def test_admin_products_require_admin(client, registered_user):
+    response = client.get(
+        "/api/admin/products",
+        headers=registered_user["headers"],
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_products_list_includes_inactive(
+    client,
+    registered_admin,
+    test_product,
+    db_session,
+):
+    test_product.is_active = False
+    db_session.commit()
+
+    response = client.get(
+        "/api/admin/products",
+        headers=registered_admin["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert response.json()["items"][0]["is_active"] is False
+
+
+def test_admin_create_product(
+    client,
+    registered_admin,
+    test_category,
+):
+    response = client.post(
+        "/api/admin/products",
+        headers=registered_admin["headers"],
+        json={
+            "name": "Новая фигурка",
+            "description": "Описание товара",
+            "price": "1500.00",
+            "stock": 5,
+            "image_url": None,
+            "category_id": test_category.id,
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "Новая фигурка"
+    assert response.json()["price"] == 1500.0
+    assert response.json()["is_active"] is True
+
+
+def test_admin_create_product_rejects_missing_category(
+    client,
+    registered_admin,
+):
+    response = client.post(
+        "/api/admin/products",
+        headers=registered_admin["headers"],
+        json={
+            "name": "Новая фигурка",
+            "price": "1500.00",
+            "stock": 5,
+            "category_id": 999999,
+        },
+    )
+
+    assert response.status_code == 404
+
+
+def test_admin_update_product(
+    client,
+    registered_admin,
+    test_product,
+):
+    response = client.patch(
+        f"/api/admin/products/{test_product.id}",
+        headers=registered_admin["headers"],
+        json={
+            "name": "Обновлённая фигурка",
+            "price": "1250.00",
+            "stock": 7,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Обновлённая фигурка"
+    assert response.json()["price"] == 1250.0
+    assert response.json()["stock"] == 7
+
+
+def test_admin_deactivate_product(
+    client,
+    registered_admin,
+    test_product,
+):
+    response = client.delete(
+        f"/api/admin/products/{test_product.id}",
+        headers=registered_admin["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["is_active"] is False
+
+    public_response = client.get("/api/products")
+
+    assert public_response.status_code == 200
+    assert all(
+        item["id"] != test_product.id
+        for item in public_response.json()["items"]
+    )
+
+
+def test_admin_update_missing_product_returns_404(
+    client,
+    registered_admin,
+):
+    response = client.patch(
+        "/api/admin/products/999999",
+        headers=registered_admin["headers"],
+        json={"name": "Несуществующий товар"},
+    )
+
+    assert response.status_code == 404
+
+
+
+def test_admin_orders_require_admin(client, registered_user):
+    response = client.get(
+        "/api/admin/orders",
+        headers=registered_user["headers"],
+    )
+    assert response.status_code == 403
+
+
+def test_admin_orders_list_includes_customer(
+    client,
+    registered_user,
+    registered_admin,
+    test_product,
+):
+    cart_response = client.post(
+        "/api/cart/items",
+        headers=registered_user["headers"],
+        json={"product_id": test_product.id, "quantity": 1},
+    )
+    assert cart_response.status_code == 201
+
+    order_response = client.post(
+        "/api/orders",
+        headers=registered_user["headers"],
+        json={
+            "delivery_address": "Тестовый адрес, дом 10",
+            "delivery_method": "courier",
+            "payment_method": "card",
+        },
+    )
+    assert order_response.status_code == 201
+
+    response = client.get(
+        "/api/admin/orders",
+        headers=registered_admin["headers"],
+    )
+
+    assert response.status_code == 200
+    orders = response.json()
+    assert len(orders) == 1
+    assert orders[0]["customer_name"] == "Тестовый пользователь"
+    assert orders[0]["customer_email"] == "pytest-user@example.com"
+    assert orders[0]["items"][0]["product_name"] == test_product.name
+
+
+# Тесты административного управления категориями
+
+
+def test_admin_categories_require_admin(client, registered_user):
+    response = client.get(
+        "/api/admin/categories",
+        headers=registered_user["headers"],
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_categories_list(
+    client,
+    registered_admin,
+    test_category,
+):
+    response = client.get(
+        "/api/admin/categories",
+        headers=registered_admin["headers"],
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["name"] == test_category.name
+
+
+def test_admin_create_category(client, registered_admin):
+    response = client.post(
+        "/api/admin/categories",
+        headers=registered_admin["headers"],
+        json={
+            "name": "Новая категория",
+            "description": "Описание новой категории",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "Новая категория"
+    assert response.json()["description"] == "Описание новой категории"
+
+
+def test_admin_create_duplicate_category_returns_409(
+    client,
+    registered_admin,
+    test_category,
+):
+    response = client.post(
+        "/api/admin/categories",
+        headers=registered_admin["headers"],
+        json={
+            "name": test_category.name,
+            "description": "Дубликат",
+        },
+    )
+
+    assert response.status_code == 409
+
+
+def test_admin_update_category(
+    client,
+    registered_admin,
+    test_category,
+):
+    response = client.patch(
+        f"/api/admin/categories/{test_category.id}",
+        headers=registered_admin["headers"],
+        json={
+            "name": "Изменённая категория",
+            "description": "Новое описание",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Изменённая категория"
+    assert response.json()["description"] == "Новое описание"
+
+
+def test_admin_delete_category_with_products_returns_409(
+    client,
+    registered_admin,
+    test_product,
+):
+    response = client.delete(
+        f"/api/admin/categories/{test_product.category_id}",
+        headers=registered_admin["headers"],
+    )
+
+    assert response.status_code == 409
+
+
+def test_admin_delete_empty_category(
+    client,
+    registered_admin,
+    test_category,
+):
+    response = client.delete(
+        f"/api/admin/categories/{test_category.id}",
+        headers=registered_admin["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["message"] == "Категория удалена"

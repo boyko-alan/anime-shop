@@ -49,6 +49,76 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+# Схемы управления товарами администратором
+
+
+class ProductCreate(StrictRequest):
+    name: str = Field(min_length=2, max_length=255)
+    description: str | None = None
+    price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    stock: int = Field(default=0, ge=0)
+    image_url: str | None = Field(default=None, max_length=500)
+    category_id: int = Field(gt=0)
+
+    @field_validator("name")
+    @classmethod
+    def validate_product_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Название должно содержать минимум 2 символа")
+        return value
+
+
+class ProductUpdate(StrictRequest):
+    name: str | None = Field(default=None, min_length=2, max_length=255)
+    description: str | None = None
+    price: Decimal | None = Field(
+        default=None, ge=0, max_digits=10, decimal_places=2
+    )
+    stock: int | None = Field(default=None, ge=0)
+    image_url: str | None = Field(default=None, max_length=500)
+    category_id: int | None = Field(default=None, gt=0)
+    is_active: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_product_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Название должно содержать минимум 2 символа")
+        return value
+
+
+class CategoryCreate(StrictRequest):
+    name: str = Field(min_length=2, max_length=100)
+    description: str | None = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_category_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Название категории должно содержать минимум 2 символа")
+        return value
+
+
+class CategoryUpdate(StrictRequest):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    description: str | None = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_category_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Название категории должно содержать минимум 2 символа")
+        return value
+
+
 # Схемы корзины
 
 
@@ -128,3 +198,8 @@ class OrderResponse(BaseModel):
     payment_method: str | None
     created_at: datetime
     items: list[OrderItemResponse]
+
+
+class AdminOrderResponse(OrderResponse):
+    customer_name: str
+    customer_email: EmailStr

@@ -22,6 +22,11 @@ from schemas import (
     OrderCreate,
     OrderStatusUpdate,
     OrderResponse,
+    AdminOrderResponse,
+    ProductCreate,
+    ProductUpdate,
+    CategoryCreate,
+    CategoryUpdate,
 )
 
 app = FastAPI(title="Anime Shop API")
@@ -205,6 +210,91 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
 
     if product is None or not product.is_active:
         raise HTTPException(status_code=404, detail="Товар не найден")
+
+    return product_to_dict(product)
+
+
+# Управление товарами администратором
+
+
+@app.get("/api/admin/products")
+def get_admin_products(
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    products = db.scalars(
+        select(Product).order_by(Product.id.desc())
+    ).all()
+
+    return {
+        "items": [product_to_dict(product) for product in products],
+        "total": len(products),
+    }
+
+
+@app.post(
+    "/api/admin/products",
+    status_code=status.HTTP_201_CREATED,
+)
+def create_admin_product(
+    data: ProductCreate,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    category = db.get(Category, data.category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+
+    product = Product(**data.model_dump())
+    db.add(product)
+    db.commit()
+    db.refresh(product)
+
+    return product_to_dict(product)
+
+
+@app.patch("/api/admin/products/{product_id}")
+def update_admin_product(
+    product_id: int,
+    data: ProductUpdate,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Товар не найден")
+
+    changes = data.model_dump(exclude_unset=True)
+
+    if "category_id" in changes:
+        category = db.get(Category, changes["category_id"])
+        if category is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Категория не найдена",
+            )
+
+    for field, value in changes.items():
+        setattr(product, field, value)
+
+    db.commit()
+    db.refresh(product)
+
+    return product_to_dict(product)
+
+
+@app.delete("/api/admin/products/{product_id}")
+def deactivate_admin_product(
+    product_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Товар не найден")
+
+    product.is_active = False
+    db.commit()
 
     return product_to_dict(product)
 
@@ -433,6 +523,36 @@ def get_orders(
     ).all()
 
 
+# Список всех заказов для администратора
+
+@app.get("/api/admin/orders", response_model=list[AdminOrderResponse])
+def get_admin_orders(
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    orders = db.scalars(
+        select(Order)
+        .options(selectinload(Order.items), selectinload(Order.user))
+        .order_by(Order.created_at.desc(), Order.id.desc())
+    ).all()
+
+    return [
+        {
+            "id": order.id,
+            "total_price": order.total_price,
+            "status": order.status,
+            "delivery_address": order.delivery_address,
+            "delivery_method": order.delivery_method,
+            "payment_method": order.payment_method,
+            "created_at": order.created_at,
+            "items": order.items,
+            "customer_name": order.user.name,
+            "customer_email": order.user.email,
+        }
+        for order in orders
+    ]
+
+
 # Просмотр отдельного заказа
 
 @app.get("/api/orders/{order_id}", response_model=OrderResponse)
@@ -580,3 +700,87 @@ def update_order_status(
 
 from favorites import router as favorites_router
 app.include_router(favorites_router)
+
+
+# Управление категориями администратором
+
+
+@app.get("/api/admin/categories")
+def list_admin_categories(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    categories = db.scalars(select(Category).order_by(Category.id)).all()
+    return [category_to_dict(category) for category in categories]
+
+
+@app.post("/api/admin/categories", status_code=status.HTTP_201_CREATED)
+def create_admin_category(
+    data: CategoryCreate,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    existing = db.scalar(select(Category).where(Category.name == data.name))
+    if existing:
+        raise HTTPException(status_code=409, detail="Категория с таким названием уже существует")
+
+    category = Category(**data.model_dump())
+    db.add(category)
+    db.commit()
+    db.refresh(category)
+    return category_to_dict(category)
+
+
+@app.patch("/api/admin/categories/{category_id}")
+def update_admin_category(
+    category_id: int,
+    data: CategoryUpdate,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    category = db.get(Category, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+
+    changes = data.model_dump(exclude_unset=True)
+
+    if "name" in changes:
+        existing = db.scalar(
+            select(Category).where(
+                Category.name == changes["name"],
+                Category.id != category_id,
+            )
+        )
+        if existing:
+            raise HTTPException(status_code=409, detail="Категория с таким названием уже существует")
+
+    for field, value in changes.items():
+        setattr(category, field, value)
+
+    db.commit()
+    db.refresh(category)
+    return category_to_dict(category)
+
+
+@app.delete("/api/admin/categories/{category_id}")
+def delete_admin_category(
+    category_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    category = db.get(Category, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+
+    products_count = db.scalar(
+        select(func.count()).select_from(Product).where(Product.category_id == category_id)
+    )
+    if products_count:
+        raise HTTPException(
+            status_code=409,
+            detail="Нельзя удалить категорию, пока в ней есть товары. Сначала перенесите товары в другую категорию.",
+        )
+
+    db.delete(category)
+    db.commit()
+    return {"message": "Категория удалена"}
