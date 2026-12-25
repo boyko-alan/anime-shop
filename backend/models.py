@@ -41,6 +41,12 @@ class User(Base):
 
     orders: Mapped[list["Order"]] = relationship(back_populates="user")
 
+    favorites: Mapped[list["Favorite"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
 
 class Category(Base):
     __tablename__ = "categories"
@@ -72,6 +78,11 @@ class Product(Base):
     category: Mapped["Category"] = relationship(back_populates="products")
 
     cart_items: Mapped[list["CartItem"]] = relationship(
+        back_populates="product",
+        passive_deletes=True,
+    )
+
+    favorites: Mapped[list["Favorite"]] = relationship(
         back_populates="product",
         passive_deletes=True,
     )
@@ -112,6 +123,39 @@ class CartItem(Base):
 
     user: Mapped["User"] = relationship(back_populates="cart_items")
     product: Mapped["Product"] = relationship(back_populates="cart_items")
+
+
+class Favorite(Base):
+    __tablename__ = "favorites"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "product_id",
+            name="uq_favorites_user_product",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    user: Mapped["User"] = relationship(back_populates="favorites")
+    product: Mapped["Product"] = relationship(back_populates="favorites")
 
 
 class Order(Base):
