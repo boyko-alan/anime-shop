@@ -1,0 +1,377 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  Routes,
+  Route,
+  Link,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { Search, ShoppingBag, UserRound, LogOut, Check, X } from "lucide-react";
+import { Context, useShop } from "./useShop";
+import { empty, message, type Shop } from "./model";
+import { sessionKey } from "./api";
+import { Dialog, Empty } from "./ui";
+import { Catalog } from "./catalog/Catalog";
+import { ProductPage } from "./product/Product";
+import { Cart } from "./cart/Cart";
+import { Checkout, Receipt } from "./checkout/Checkout";
+
+function SearchBox({ initial }: { initial: string }) {
+  const [term, set] = useState(initial);
+  const go = useNavigate();
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    go(term.trim() ? "/?search=" + encodeURIComponent(term.trim()) : "/");
+  }
+  return (
+    <form role="search" className="search" onSubmit={submit}>
+      <button aria-label="Искать">
+        <Search />
+      </button>
+      <input
+        value={term}
+        onChange={(e) => set(e.target.value)}
+        aria-label="Поиск товаров"
+        placeholder="Поиск по каталогу"
+        maxLength={140}
+      />
+      {term && (
+        <button
+          type="button"
+          aria-label="Очистить поиск"
+          onClick={() => {
+            set("");
+            if (initial) go("/");
+          }}
+        >
+          <X size={18} />
+        </button>
+      )}
+    </form>
+  );
+}
+function Header({ logout }: { logout: () => void }) {
+  const { signed, cart, signIn, demo } = useShop();
+  const location = useLocation();
+  const query = new URLSearchParams(location.search).get("search") || "";
+  return (
+    <header>
+      <div className="wrap bar">
+        <Link to="/" className="brand" aria-label="Anime Shop">
+          <svg viewBox="0 0 46 46" width="44" height="44" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M4 23 5 6q0-5 5-2l10 7h6l10-7q5-3 5 2l1 17q5 19-19 19T4 23Z"
+            />
+            <path
+              d="M12 24l6 3-6 2m22-5-6 3 6 2M20 32q3 4 6 0"
+              fill="none"
+              stroke="white"
+              strokeWidth="2.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              fill="#ffe36b"
+              d="m23 12 1.6 4.4L29 18l-4.4 1.6L23 24l-1.6-4.4L17 18l4.4-1.6Z"
+            />
+          </svg>
+          <b>
+            Anime<span>Shop</span>
+          </b>
+        </Link>
+        <SearchBox key={location.key} initial={query} />
+        {demo ? (
+          <span className="demo">Демо</span>
+        ) : (
+          <button
+            className="account"
+            onClick={signed ? logout : signIn}
+            aria-label={signed ? "Выйти" : "Войти"}
+          >
+            {signed ? <LogOut /> : <UserRound />}
+            <span>{signed ? "Выйти" : "Войти"}</span>
+          </button>
+        )}
+        <Link
+          className="cartLink"
+          to="/cart"
+          aria-label={"Корзина, " + cart.total_items}
+        >
+          <ShoppingBag />
+          <span>Корзина</span>
+          <b>{cart.total_items}</b>
+        </Link>
+      </div>
+    </header>
+  );
+}
+function Login({
+  close,
+  done,
+}: {
+  close: () => void;
+  done: (token: string) => void;
+}) {
+  const { shop } = useShop();
+  const [register, toggle] = useState(false);
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const name = String(data.get("name") || "").trim();
+    if (register && name.length < 2) {
+      setError("Введите имя от двух символов");
+      return;
+    }
+    setSending(true);
+    try {
+      done(
+        await shop.login({
+          email: String(data.get("email")).trim(),
+          password: String(data.get("password")),
+          name,
+        }),
+      );
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setSending(false);
+    }
+  }
+  return (
+    <Dialog title={register ? "Регистрация" : "Вход в магазин"} close={close}>
+      <form className="stack" onSubmit={submit}>
+        {register && (
+          <label>
+            Имя
+            <input
+              required
+              name="name"
+              autoComplete="name"
+              minLength={2}
+              maxLength={100}
+            />
+          </label>
+        )}
+        <label>
+          Электронная почта
+          <input type="email" autoComplete="email" required name="email" />
+        </label>
+        <label>
+          Пароль
+          <input
+            required
+            type="password"
+            autoComplete={register ? "new-password" : "current-password"}
+            name="password"
+            minLength={register ? 8 : 1}
+            maxLength={128}
+            placeholder={register ? "Минимум 8 символов" : ""}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button disabled={sending} className="btn primary">
+          {register ? "Зарегистрироваться" : "Войти"}
+        </button>
+        <button
+          type="button"
+          disabled={sending}
+          className="text"
+          onClick={() => {
+            toggle(!register);
+            setError("");
+          }}
+        >
+          {register ? "Уже есть аккаунт" : "Создать аккаунт"}
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
+  const [signed, setSigned] = useState(
+    () => demo || !!sessionStorage.getItem(sessionKey),
+  );
+  const [login, show] = useState(false);
+  const [cart, setCart] = useState(empty);
+  const [busy, lock] = useState(false);
+  const [loading, setLoading] = useState(signed);
+  const [cartError, setError] = useState("");
+  const [toast, notify] = useState<{ text: string; error?: boolean }>();
+  const seq = useRef(0);
+  const pending = useRef<null | (() => Promise<unknown>)>(null);
+  const { pathname, search } = useLocation();
+  const go = useNavigate();
+  const reload = useCallback(async () => {
+    const n = ++seq.current;
+    setError("");
+    try {
+      const data = await shop.cart();
+      if (n === seq.current) setCart(data);
+    } catch (e) {
+      if (n === seq.current) setError(message(e));
+    } finally {
+      if (n === seq.current) setLoading(false);
+    }
+  }, [shop]);
+  const reset = useCallback(() => {
+    seq.current++;
+    sessionStorage.removeItem(sessionKey);
+    setSigned(false);
+    setCart(empty);
+    setLoading(false);
+    setError("");
+    pending.current = null;
+  }, []);
+  useEffect(() => {
+    function expired() {
+      reset();
+      show(true);
+    }
+    window.addEventListener("shop:expired", expired);
+    if (signed) void reload();
+    return () => {
+      window.removeEventListener("shop:expired", expired);
+    };
+  }, [signed, reload, reset]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    notify(undefined);
+    const pages: Record<string, string> = {
+      products: "Товар",
+      cart: "Корзина",
+      checkout: "Оформление заказа",
+      orders: "Заказ",
+    };
+    document.title =
+      (pages[pathname.split("/")[1]] || "Каталог") + " — Anime Shop";
+  }, [pathname, search]);
+  useEffect(() => {
+    if (toast) {
+      const t = setTimeout(() => notify(undefined), toast.error ? 5500 : 2400);
+      return () => clearTimeout(t);
+    }
+  }, [toast]);
+  async function run(action: () => Promise<unknown>, note?: string) {
+    lock(true);
+    try {
+      await action();
+      await reload();
+      if (note) notify({ text: note });
+    } catch (e) {
+      notify({ text: message(e), error: true });
+    } finally {
+      lock(false);
+    }
+  }
+  async function mutate(action: () => Promise<unknown>, note?: string) {
+    if (!signed) {
+      pending.current = action;
+      show(true);
+      return;
+    }
+    await run(action, note);
+  }
+  function done(token: string) {
+    sessionStorage.setItem(sessionKey, token);
+    setLoading(true);
+    setSigned(true);
+    show(false);
+    const action = pending.current;
+    pending.current = null;
+    if (action) void run(action, "Добавлено в корзину");
+  }
+  return (
+    <Context.Provider
+      value={{
+        shop,
+        demo,
+        signed,
+        cart,
+        loading,
+        cartError,
+        reload,
+        mutate,
+        busy,
+        signIn: () => show(true),
+        checkedOut: () => {
+          seq.current++;
+          setCart(empty);
+          setError("");
+        },
+      }}
+    >
+      <div className="store">
+        <a
+          className="skip"
+          href="#content"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById("content")?.focus();
+          }}
+        >
+          К содержанию
+        </a>
+        <Header
+          logout={() => {
+            reset();
+            go("/");
+          }}
+        />
+        <main className="wrap" id="content" tabIndex={-1}>
+          <Routes>
+            <Route path="/" element={<Catalog />} />
+            <Route path="/products/:id" element={<ProductPage />} />
+            <Route path="/cart" element={<Cart />} />
+            <Route path="/checkout" element={<Checkout />} />
+            <Route path="/orders/:id" element={<Receipt />} />
+            <Route
+              path="*"
+              element={
+                <Empty
+                  title="Страница не найдена"
+                  hint="Проверьте ссылку или вернитесь к товарам."
+                />
+              }
+            />
+          </Routes>
+        </main>
+        <footer className="wrap apart">
+          <b>AnimeShop</b>
+          <span>
+            {demo
+              ? "Демоверсия · заказы остаются в этой вкладке"
+              : "Учебный магазин · оплата без списания средств"}
+          </span>
+        </footer>
+        {login && (
+          <Login
+            close={() => {
+              pending.current = null;
+              show(false);
+            }}
+            done={done}
+          />
+        )}
+        {toast && (
+          <div className="toast" role={toast.error ? "alert" : "status"}>
+            {!toast.error && <Check />}
+            {toast.text}
+            {!toast.error && <Link to="/cart">В корзину</Link>}
+            <button aria-label="Скрыть" onClick={() => notify(undefined)}>
+              <X />
+            </button>
+          </div>
+        )}
+      </div>
+    </Context.Provider>
+  );
+}
