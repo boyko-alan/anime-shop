@@ -1,4 +1,6 @@
 
+from decimal import Decimal
+
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
@@ -7,12 +9,16 @@ from sqlalchemy.orm import Session
 from auth import create_access_token, hash_password, verify_password
 from database import get_db
 from dependencies import get_current_user, get_current_admin
-from models import Category, Product, User
+from models import Category, Product, User, CartItem
 from schemas import (
     LoginRequest,
     RegisterRequest,
     TokenResponse,
     UserResponse,
+    CartItemCreate,
+    CartItemUpdate,
+    CartItemResponse,
+    CartResponse,
 )
 
 app = FastAPI(title="Anime Shop API")
@@ -42,9 +48,44 @@ def product_to_dict(p: Product) -> dict:
     }
 
 
+def cart_item_to_dict(item: CartItem) -> dict:
+    subtotal = item.product.price * item.quantity
+
+    return {
+        "id": item.id,
+        "product_id": item.product_id,
+        "product_name": item.product.name,
+        "price": item.product.price,
+        "quantity": item.quantity,
+        "subtotal": subtotal,
+    }
+
+
+def get_cart_data(db: Session, user_id: int) -> dict:
+    items = db.scalars(
+        select(CartItem)
+        .join(Product)
+        .where(CartItem.user_id == user_id)
+        .order_by(CartItem.id)
+    ).all()
+
+    total_items = sum(item.quantity for item in items)
+    total_price = sum(
+        (item.product.price * item.quantity for item in items),
+        Decimal("0.00"),
+    )
+
+    return {
+        "items": [cart_item_to_dict(item) for item in items],
+        "total_items": total_items,
+        "total_price": total_price,
+    }
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
 
 @app.get("/api/auth/me", response_model=UserResponse)
 def get_my_profile(
@@ -52,11 +93,13 @@ def get_my_profile(
 ):
     return current_user
 
+
 @app.get("/api/admin/me", response_model=UserResponse)
 def get_admin_profile(
     current_user: User = Depends(get_current_admin),
 ):
     return current_user
+
 
 @app.post(
     "/api/auth/register",
@@ -117,9 +160,15 @@ def login(
     }
 
 
+# Категории и товары
+
+
 @app.get("/api/categories")
 def get_categories(db: Session = Depends(get_db)):
-    categories = db.scalars(select(Category).order_by(Category.id)).all()
+    categories = db.scalars(
+        select(Category).order_by(Category.id)
+    ).all()
+
     return [category_to_dict(c) for c in categories]
 
 
@@ -148,7 +197,9 @@ def get_products(
     if in_stock:
         stmt = stmt.where(Product.stock > 0)
 
-    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+    total = db.scalar(
+        select(func.count()).select_from(stmt.subquery())
+    )
 
     if sort == "price_asc":
         stmt = stmt.order_by(Product.price.asc(), Product.id)
@@ -157,9 +208,14 @@ def get_products(
     elif sort == "name":
         stmt = stmt.order_by(Product.name, Product.id)
     else:
-        stmt = stmt.order_by(Product.created_at.desc(), Product.id.desc())
+        stmt = stmt.order_by(
+            Product.created_at.desc(),
+            Product.id.desc(),
+        )
 
-    items = db.scalars(stmt.offset((page - 1) * limit).limit(limit)).all()
+    items = db.scalars(
+        stmt.offset((page - 1) * limit).limit(limit)
+    ).all()
 
     return {
         "items": [product_to_dict(p) for p in items],
@@ -170,10 +226,155 @@ def get_products(
 
 
 @app.get("/api/products/{product_id}")
-def get_product(product_id: int, db: Session = Depends(get_db)):
+def get_product(
+    product_id: int,
+    db: Session = Depends(get_db),
+):
     product = db.get(Product, product_id)
 
     if product is None or not product.is_active:
-        raise HTTPException(status_code=404, detail="Товар не найден")
+        raise HTTPException(
+            status_code=404,
+            detail="Товар не найден",
+        )
 
     return product_to_dict(product)
+
+
+# Корзина
+
+
+@app.post(
+    "/api/cart/items",
+    response_model=CartItemResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_cart_item(
+    data: CartItemCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    product = db.get(Product, data.product_id)
+
+    if product is None or not product.is_active:
+        raise HTTPException(
+            status_code=404,
+            detail="Товар не найден",
+        )
+
+    cart_item = db.scalar(
+        select(CartItem).where(
+            CartItem.user_id == current_user.id,
+            CartItem.product_id == data.product_id,
+        )
+    )
+
+    current_quantity = cart_item.quantity if cart_item else 0
+    new_quantity = current_quantity + data.quantity
+
+    if product.stock < new_quantity:
+        raise HTTPException(
+            status_code=400,
+            detail="Недостаточно товара на складе",
+        )
+
+    if cart_item:
+        cart_item.quantity = new_quantity
+    else:
+        cart_item = CartItem(
+            user_id=current_user.id,
+            product_id=data.product_id,
+            quantity=data.quantity,
+        )
+        db.add(cart_item)
+
+    db.commit()
+    db.refresh(cart_item)
+
+    return cart_item_to_dict(cart_item)
+
+
+@app.get("/api/cart", response_model=CartResponse)
+def get_cart(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return get_cart_data(db, current_user.id)
+
+
+@app.patch(
+    "/api/cart/items/{item_id}",
+    response_model=CartItemResponse,
+)
+def update_cart_item(
+    item_id: int,
+    data: CartItemUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    cart_item = db.scalar(
+        select(CartItem).where(
+            CartItem.id == item_id,
+            CartItem.user_id == current_user.id,
+        )
+    )
+
+    if cart_item is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Позиция корзины не найдена",
+        )
+
+    if data.quantity > cart_item.product.stock:
+        raise HTTPException(
+            status_code=400,
+            detail="Недостаточно товара на складе",
+        )
+
+    cart_item.quantity = data.quantity
+
+    db.commit()
+    db.refresh(cart_item)
+
+    return cart_item_to_dict(cart_item)
+
+
+@app.delete(
+    "/api/cart/items/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_cart_item(
+    item_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    cart_item = db.scalar(
+        select(CartItem).where(
+            CartItem.id == item_id,
+            CartItem.user_id == current_user.id,
+        )
+    )
+
+    if cart_item is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Позиция корзины не найдена",
+        )
+
+    db.delete(cart_item)
+    db.commit()
+
+
+@app.delete(
+    "/api/cart",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def clear_cart(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    db.query(CartItem).filter(
+        CartItem.user_id == current_user.id
+    ).delete(synchronize_session=False)
+
+    db.commit()
