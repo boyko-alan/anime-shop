@@ -798,12 +798,20 @@
   .store .bar {
     height: auto;
     flex-wrap: wrap;
+    justify-content: space-between;
     padding: 12px 0 15px;
-    gap: 10px;
+    gap: 6px;
   }
   .store .brand {
-    margin-right: auto;
+    margin-right: 0;
     gap: 5px;
+  }
+  .store .account {
+    width: 32px;
+    min-width: 32px;
+    flex: 0 0 32px;
+    justify-content: center;
+    gap: 0;
   }
   .store .search {
     order: 4;
