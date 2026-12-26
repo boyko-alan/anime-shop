@@ -1,4 +1,8 @@
-export type Category = { id: number; name: string };
+export type Category = {
+  id: number;
+  name: string;
+  description?: string | null;
+};
 export type Product = {
   id: number;
   name: string;
@@ -8,6 +12,18 @@ export type Product = {
   image_url: string | null;
   category_id: number;
   is_active: boolean;
+};
+export type Favorite = {
+  id: number;
+  product_id: number;
+  created_at: string;
+  product: Product;
+};
+export type User = {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
 };
 export type Listing = {
   items: Product[];
@@ -37,6 +53,7 @@ export type Order = Delivery & {
   id: number;
   status: string;
   total_price: string | number;
+  created_at: string;
   items: CartLine[];
 };
 export type Credentials = { email: string; password: string; name?: string };
@@ -45,11 +62,16 @@ export interface Shop {
   products(query: URLSearchParams): Promise<Listing>;
   product(id: number): Promise<Product>;
   login(data: Credentials): Promise<string>;
+  me(): Promise<User>;
   cart(): Promise<Basket>;
   add(product_id: number, quantity: number): Promise<CartLine>;
   update(id: number, quantity: number): Promise<CartLine>;
   remove(id?: number): Promise<void>;
   order(data: Delivery): Promise<Order>;
+  favorites(): Promise<Favorite[]>;
+  addFavorite(product_id: number): Promise<Favorite>;
+  removeFavorite(product_id: number): Promise<void>;
+  orders(): Promise<Order[]>;
   receipt(id: number): Promise<Order>;
   pay(id: number): Promise<Order>;
 }

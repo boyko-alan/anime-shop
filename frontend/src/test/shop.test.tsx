@@ -219,3 +219,198 @@ it("Не затирает корзину при отказе склада", asyn
   );
   expect((await shop.cart()).total_items).toBe(3);
 });
+
+it("Показывает историю заказов авторизованного пользователя", async () => {
+  const shop = createDemo();
+  await shop.add(1, 1);
+  const order = await shop.order({
+    delivery_method: "courier",
+    payment_method: "card",
+    delivery_address: "Тестовый адрес",
+  });
+
+  start("/orders", shop);
+
+  expect(
+    await screen.findByRole("heading", { name: "История заказов" }),
+  ).toBeVisible();
+  expect(await screen.findByText(`Заказ №${order.id}`)).toBeVisible();
+  expect(screen.getByText("Ожидает оплаты")).toBeVisible();
+});
+
+it("Отображает заказы в порядке, полученном от хранилища", async () => {
+  const shop = createDemo();
+  await shop.add(1, 1);
+  const order = await shop.order({
+    delivery_method: "courier",
+    payment_method: "card",
+    delivery_address: "Тестовый адрес",
+  });
+
+  const older = { ...order, id: 1001, created_at: "2026-01-01T10:00:00Z" };
+  const newer = { ...order, id: 1002, created_at: "2026-12-01T10:00:00Z" };
+  vi.spyOn(shop, "orders").mockResolvedValue([newer, older]);
+
+  start("/orders", shop);
+
+  const cards = await screen.findAllByRole("article");
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).toHaveTextContent("Заказ №1002");
+  expect(cards[1]).toHaveTextContent("Заказ №1001");
+});
+
+it("Не загружает историю заказов без авторизации", async () => {
+  const shop = createDemo();
+  const orders = vi.spyOn(shop, "orders");
+  sessionStorage.removeItem(sessionKey);
+
+  render(
+    <MemoryRouter initialEntries={["/orders"]}>
+      <App shop={shop} />
+    </MemoryRouter>,
+  );
+
+  expect(
+    screen.getByRole("heading", { name: "История заказов" }),
+  ).toBeVisible();
+  expect(
+    screen.getByText("Войдите, чтобы посмотреть свои заказы."),
+  ).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Войти" })[1]).toBeVisible();
+  expect(orders).not.toHaveBeenCalled();
+});
+
+it("Добавляет товар в избранное и позволяет удалить его", async () => {
+  const shop = createDemo();
+  const user = start("/", shop);
+  const name = "Фигурка Наруто Узумаки";
+
+  await user.click(await button("Добавить в избранное: " + name));
+  expect(await button("Убрать из избранного: " + name)).toBeVisible();
+  expect(await shop.favorites()).toHaveLength(1);
+
+  await user.click(screen.getByRole("link", { name: "Избранное" }));
+  expect(
+    await screen.findByRole("heading", { name: /Избранное/ }),
+  ).toBeVisible();
+  expect(await screen.findByRole("article")).toHaveTextContent(name);
+
+  await user.click(await button("Убрать из избранного: " + name));
+  expect(await screen.findByText("Избранное пока пусто")).toBeVisible();
+  expect(await shop.favorites()).toHaveLength(0);
+});
+
+it("Не загружает избранное без авторизации", async () => {
+  const shop = createDemo();
+  const favorites = vi.spyOn(shop, "favorites");
+  sessionStorage.removeItem(sessionKey);
+
+  render(
+    <MemoryRouter initialEntries={["/favorites"]}>
+      <App shop={shop} />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByRole("heading", { name: "Избранное" })).toBeVisible();
+  expect(
+    screen.getByText("Войдите, чтобы просмотреть сохранённые товары."),
+  ).toBeVisible();
+  expect(favorites).not.toHaveBeenCalled();
+});
+
+it("Добавляет товар в избранное после входа", async () => {
+  const shop = createDemo();
+  vi.spyOn(shop, "login").mockResolvedValue("test-session");
+  sessionStorage.removeItem(sessionKey);
+
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <App shop={shop} />
+    </MemoryRouter>,
+  );
+
+  const user = userEvent.setup();
+  const name = "Фигурка Наруто Узумаки";
+
+  await user.click(await button("Добавить в избранное: " + name));
+
+  const dialog = within(await screen.findByRole("dialog"));
+  await user.type(
+    dialog.getByLabelText("Электронная почта"),
+    "buyer@example.com",
+  );
+  await user.type(dialog.getByLabelText("Пароль"), "testpass");
+  await user.click(dialog.getByText("Войти"));
+
+  expect(await button("Убрать из избранного: " + name)).toBeVisible();
+  expect(await shop.favorites()).toHaveLength(1);
+  expect(sessionStorage.getItem(sessionKey)).toBe("test-session");
+});
+
+it("Передаёт Bearer и корректно вызывает API избранного", async () => {
+  const favorite = {
+    id: 8,
+    product_id: 1,
+    created_at: "2026-12-26T10:00:00Z",
+    product: {
+      id: 1,
+      name: "Фигурка Наруто Узумаки",
+      description: "Высота 20 см, ПВХ",
+      price: 2500,
+      stock: 5,
+      image_url: null,
+      category_id: 1,
+      is_active: true,
+    },
+  };
+
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify([])))
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify(favorite), { status: 201 }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+  vi.stubGlobal("fetch", fetcher);
+  sessionStorage.setItem(sessionKey, "test-token");
+
+  expect(await api.favorites()).toEqual([]);
+  expect(await api.addFavorite(1)).toEqual(favorite);
+  await api.removeFavorite(1);
+
+  expect(fetcher).toHaveBeenNthCalledWith(
+    1,
+    "/api/favorites",
+    expect.objectContaining({
+      method: "GET",
+      headers: expect.objectContaining({
+        Authorization: "Bearer test-token",
+      }),
+    }),
+  );
+
+  expect(fetcher).toHaveBeenNthCalledWith(
+    2,
+    "/api/favorites",
+    expect.objectContaining({
+      method: "POST",
+      headers: expect.objectContaining({
+        Authorization: "Bearer test-token",
+        "Content-Type": "application/json",
+      }),
+      body: JSON.stringify({ product_id: 1 }),
+    }),
+  );
+
+  expect(fetcher).toHaveBeenNthCalledWith(
+    3,
+    "/api/favorites/1",
+    expect.objectContaining({
+      method: "DELETE",
+      headers: expect.objectContaining({
+        Authorization: "Bearer test-token",
+      }),
+    }),
+  );
+});

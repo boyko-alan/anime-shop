@@ -1,4 +1,4 @@
-import type { Shop } from "./model";
+import type { Category, Product, Shop } from "./model";
 export const sessionKey = "anime-shop:access";
 export class ApiError extends Error {
   constructor(
@@ -56,6 +56,7 @@ export const api: Shop = {
   categories: () => request("/categories", "GET", undefined, false),
   products: (q) => request("/products?" + q, "GET", undefined, false),
   product: (id) => request("/products/" + id, "GET", undefined, false),
+  me: () => request("/auth/me"),
   async login({ name, email, password }) {
     if (name)
       await request("/auth/register", "POST", { name, email, password }, false);
@@ -74,6 +75,74 @@ export const api: Shop = {
   remove: (id) =>
     request(id === undefined ? "/cart" : "/cart/items/" + id, "DELETE"),
   order: (data) => request("/orders", "POST", data),
+  orders: () => request("/orders"),
+
   receipt: (id) => request("/orders/" + id),
   pay: (id) => request("/orders/" + id + "/pay", "POST"),
+  favorites: () => request("/favorites"),
+  addFavorite: (product_id) => request("/favorites", "POST", { product_id }),
+  removeFavorite: (product_id) => request("/favorites/" + product_id, "DELETE"),
+};
+
+export type AdminProductInput = {
+  name: string;
+  description: string | null;
+  price: number;
+  stock: number;
+  image_url: string | null;
+  category_id: number;
+};
+
+export type AdminProductUpdate = Partial<AdminProductInput> & {
+  is_active?: boolean;
+};
+
+export type AdminProductList = {
+  items: Product[];
+  total: number;
+};
+
+export const adminApi = {
+  orders: () => request<AdminOrder[]>("/admin/orders"),
+  updateOrderStatus: (id: number, status: AdminOrderStatus) =>
+    request<AdminOrder>("/admin/orders/" + id + "/status", "PATCH", { status }),
+  products: () => request<AdminProductList>("/admin/products"),
+  categories: () => request<Category[]>("/admin/categories"),
+  createCategory: (data: { name: string; description: string | null }) =>
+    request<Category>("/admin/categories", "POST", data),
+  updateCategory: (
+    id: number,
+    data: { name: string; description: string | null },
+  ) => request<Category>("/admin/categories/" + id, "PATCH", data),
+  deleteCategory: (id: number) =>
+    request<{ message: string }>("/admin/categories/" + id, "DELETE"),
+  createProduct: (data: AdminProductInput) =>
+    request<Product>("/admin/products", "POST", data),
+  updateProduct: (id: number, data: AdminProductUpdate) =>
+    request<Product>("/admin/products/" + id, "PATCH", data),
+  deactivateProduct: (id: number) =>
+    request<Product>("/admin/products/" + id, "DELETE"),
+};
+
+export type AdminOrderStatus =
+  "pending" | "paid" | "processing" | "shipped" | "delivered" | "cancelled";
+
+export type AdminOrder = {
+  id: number;
+  customer_name: string;
+  customer_email: string;
+  total_price: string | number;
+  status: AdminOrderStatus;
+  delivery_address: string | null;
+  delivery_method: string | null;
+  payment_method: string | null;
+  created_at: string;
+  items: {
+    id: number;
+    product_id: number;
+    product_name: string;
+    price: string | number;
+    quantity: number;
+    subtotal: string | number;
+  }[];
 };

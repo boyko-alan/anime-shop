@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ChevronRight, Package, Truck } from "lucide-react";
 import { useShop } from "../useShop";
-import { Buy, Picture, useLoad } from "../ui";
+import { Buy, FavoriteButton, Picture, useLoad } from "../ui";
 import { rub } from "../model";
 export function ProductPage() {
   const { id } = useParams();
@@ -33,6 +33,11 @@ export function ProductPage() {
               {p.stock ? "В наличии · " + p.stock + " шт." : "Распродано"}
             </span>
             <h1>{p.name}</h1>
+            <FavoriteButton
+              id={p.id}
+              name={p.name}
+              className="detailFavorite"
+            />
             <p>{p.description || "Описание появится позже."}</p>
             <strong className="bigPrice">{rub(p.price)}</strong>
             <Buy key={p.id} detail id={p.id} stock={p.stock} />

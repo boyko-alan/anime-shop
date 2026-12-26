@@ -1,4 +1,4 @@
-import type { Shop, Product, Order, Basket } from "./model";
+import type { Shop, Product, Order, Basket, Favorite } from "./model";
 const categories = ["Фигурки", "Постеры", "Одежда", "Аксессуары"].map(
   (name, i) => ({ id: i + 1, name }),
 );
@@ -32,9 +32,20 @@ export function createDemo(key = "anime-shop:demo-v1"): Shop {
   let products = structuredClone(samples);
   let quantities: Record<number, number> = {};
   let orders: Order[] = [];
+  let favorites: Favorite[] = [];
   try {
     const saved = sessionStorage.getItem(key);
-    if (saved) ({ products, quantities, orders } = JSON.parse(saved));
+    if (saved) {
+      const stored = JSON.parse(saved);
+      products = stored.products || products;
+      quantities = stored.quantities || quantities;
+      orders = stored.orders || orders;
+      favorites = stored.favorites || [];
+      orders = orders.map((order) => ({
+        ...order,
+        created_at: order.created_at || "",
+      }));
+    }
   } catch {
     /* Private file previews can deny storage. */
   }
@@ -42,7 +53,7 @@ export function createDemo(key = "anime-shop:demo-v1"): Shop {
     try {
       sessionStorage.setItem(
         key,
-        JSON.stringify({ products, quantities, orders }),
+        JSON.stringify({ products, quantities, orders, favorites }),
       );
     } catch {
       /* In-memory fallback. */
@@ -126,6 +137,12 @@ export function createDemo(key = "anime-shop:demo-v1"): Shop {
     login: async () => {
       throw new Error("В демоверсии вход не требуется");
     },
+    me: async () => ({
+      id: 1,
+      name: "Пользователь демоверсии",
+      email: "demo@anime-shop.local",
+      role: "user",
+    }),
     cart: async () => basket(),
     add: async (id, n) => set(id, (quantities[id] || 0) + n),
     update: async (id, n) => set(id, n),
@@ -141,6 +158,7 @@ export function createDemo(key = "anime-shop:demo-v1"): Shop {
         ...data,
         id: 1001 + orders.length,
         status: "pending",
+        created_at: new Date().toISOString(),
         items,
         total_price,
       };
@@ -150,6 +168,37 @@ export function createDemo(key = "anime-shop:demo-v1"): Shop {
       save();
       return order;
     },
+    favorites: async () =>
+      favorites.map((item) => ({
+        ...item,
+        product: structuredClone(product(item.product_id)),
+      })),
+    async addFavorite(id) {
+      const item = product(id);
+      if (!item.is_active) throw new Error("Товар не найден");
+      const existing = favorites.find((favorite) => favorite.product_id === id);
+      if (existing) return { ...existing, product: structuredClone(item) };
+      const favorite: Favorite = {
+        id: Math.max(0, ...favorites.map((entry) => entry.id)) + 1,
+        product_id: id,
+        created_at: new Date().toISOString(),
+        product: structuredClone(item),
+      };
+      favorites.push(favorite);
+      save();
+      return favorite;
+    },
+    async removeFavorite(id) {
+      const index = favorites.findIndex((item) => item.product_id === id);
+      if (index === -1) throw new Error("Товар не найден в избранном");
+      favorites.splice(index, 1);
+      save();
+    },
+    orders: async () =>
+      [...orders].sort(
+        (a, b) =>
+          (b.created_at || "").localeCompare(a.created_at || "") || b.id - a.id,
+      ),
     receipt: async (id) => receipt(id),
     async pay(id) {
       const order = receipt(id);

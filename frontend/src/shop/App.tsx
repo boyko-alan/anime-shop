@@ -12,15 +12,27 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { Search, ShoppingBag, UserRound, LogOut, Check, X } from "lucide-react";
+import {
+  Search,
+  ShoppingBag,
+  UserRound,
+  Check,
+  X,
+  ClipboardList,
+  Heart,
+} from "lucide-react";
 import { Context, useShop } from "./useShop";
-import { empty, message, type Shop } from "./model";
+import { empty, message, type Favorite, type Shop, type User } from "./model";
 import { sessionKey } from "./api";
 import { Dialog, Empty } from "./ui";
 import { Catalog } from "./catalog/Catalog";
 import { ProductPage } from "./product/Product";
 import { Cart } from "./cart/Cart";
 import { Checkout, Receipt } from "./checkout/Checkout";
+import { Orders } from "./orders/Orders";
+import { Favorites } from "./favorites/Favorites";
+import { Profile } from "./profile/Profile";
+import { Admin } from "./admin/Admin";
 
 function SearchBox({ initial }: { initial: string }) {
   const [term, set] = useState(initial);
@@ -56,8 +68,8 @@ function SearchBox({ initial }: { initial: string }) {
     </form>
   );
 }
-function Header({ logout }: { logout: () => void }) {
-  const { signed, cart, signIn, demo } = useShop();
+function Header() {
+  const { signed, cart, favorites, signIn, demo } = useShop();
   const location = useLocation();
   const query = new URLSearchParams(location.search).get("search") || "";
   return (
@@ -87,17 +99,43 @@ function Header({ logout }: { logout: () => void }) {
           </b>
         </Link>
         <SearchBox key={location.key} initial={query} />
+        {signed && (
+          <Link
+            className="account favoritesLink"
+            to="/favorites"
+            aria-label="Избранное"
+          >
+            <Heart />
+            <span>Избранное</span>
+            {favorites.length > 0 && <b>{favorites.length}</b>}
+          </Link>
+        )}
+
+        {signed && (
+          <Link
+            className="account ordersLink"
+            to="/orders"
+            aria-label="История заказов"
+          >
+            <ClipboardList />
+            <span>Заказы</span>
+          </Link>
+        )}
+        {signed && (
+          <Link className="account" to="/profile" aria-label="Профиль">
+            <UserRound />
+            <span>Профиль</span>
+          </Link>
+        )}
         {demo ? (
           <span className="demo">Демо</span>
         ) : (
-          <button
-            className="account"
-            onClick={signed ? logout : signIn}
-            aria-label={signed ? "Выйти" : "Войти"}
-          >
-            {signed ? <LogOut /> : <UserRound />}
-            <span>{signed ? "Выйти" : "Войти"}</span>
-          </button>
+          !signed && (
+            <button className="account" onClick={signIn} aria-label="Войти">
+              <UserRound />
+              <span>Войти</span>
+            </button>
+          )
         )}
         <Link
           className="cartLink"
@@ -202,12 +240,24 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
   );
   const [login, show] = useState(false);
   const [cart, setCart] = useState(empty);
+  const [favorites, setFavorites] = useState<Favorite[]>([]);
+  const [favoritesLoading, setFavoritesLoading] = useState(signed);
+  const [favoritesError, setFavoritesError] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [userLoading, setUserLoading] = useState(signed);
+  const [userError, setUserError] = useState("");
   const [busy, lock] = useState(false);
   const [loading, setLoading] = useState(signed);
   const [cartError, setError] = useState("");
   const [toast, notify] = useState<{ text: string; error?: boolean }>();
   const seq = useRef(0);
-  const pending = useRef<null | (() => Promise<unknown>)>(null);
+  const favoritesSeq = useRef(0);
+  const userSeq = useRef(0);
+  const pending = useRef<null | {
+    action: () => Promise<unknown>;
+    note?: string;
+    refresh?: () => Promise<void>;
+  }>(null);
   const { pathname, search } = useLocation();
   const go = useNavigate();
   const reload = useCallback(async () => {
@@ -222,13 +272,60 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
       if (n === seq.current) setLoading(false);
     }
   }, [shop]);
+  const reloadFavorites = useCallback(async () => {
+    const n = ++favoritesSeq.current;
+    if (!signed) {
+      setFavorites([]);
+      setFavoritesLoading(false);
+      setFavoritesError("");
+      return;
+    }
+    setFavoritesLoading(true);
+    setFavoritesError("");
+    try {
+      const data = await shop.favorites();
+      if (n === favoritesSeq.current) setFavorites(data);
+    } catch (e) {
+      if (n === favoritesSeq.current) setFavoritesError(message(e));
+    } finally {
+      if (n === favoritesSeq.current) setFavoritesLoading(false);
+    }
+  }, [shop, signed]);
+
+  const reloadUser = useCallback(async () => {
+    const n = ++userSeq.current;
+    if (!signed) {
+      setUser(null);
+      setUserLoading(false);
+      setUserError("");
+      return;
+    }
+    setUserLoading(true);
+    setUserError("");
+    try {
+      const data = await shop.me();
+      if (n === userSeq.current) setUser(data);
+    } catch (e) {
+      if (n === userSeq.current) setUserError(message(e));
+    } finally {
+      if (n === userSeq.current) setUserLoading(false);
+    }
+  }, [shop, signed]);
   const reset = useCallback(() => {
     seq.current++;
+    userSeq.current++;
+    setUser(null);
+    setUserLoading(false);
+    setUserError("");
     sessionStorage.removeItem(sessionKey);
     setSigned(false);
     setCart(empty);
     setLoading(false);
     setError("");
+    favoritesSeq.current++;
+    setFavorites([]);
+    setFavoritesLoading(false);
+    setFavoritesError("");
     pending.current = null;
   }, []);
   useEffect(() => {
@@ -238,10 +335,12 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
     }
     window.addEventListener("shop:expired", expired);
     if (signed) void reload();
+    void reloadFavorites();
+    void reloadUser();
     return () => {
       window.removeEventListener("shop:expired", expired);
     };
-  }, [signed, reload, reset]);
+  }, [signed, reload, reloadFavorites, reloadUser, reset]);
   useEffect(() => {
     window.scrollTo(0, 0);
     notify(undefined);
@@ -249,7 +348,10 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
       products: "Товар",
       cart: "Корзина",
       checkout: "Оформление заказа",
-      orders: "Заказ",
+      orders: pathname === "/orders" ? "История заказов" : "Заказ",
+      favorites: "Избранное",
+      profile: "Профиль",
+      admin: "Администрирование",
     };
     document.title =
       (pages[pathname.split("/")[1]] || "Каталог") + " — Anime Shop";
@@ -260,11 +362,16 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
       return () => clearTimeout(t);
     }
   }, [toast]);
-  async function run(action: () => Promise<unknown>, note?: string) {
+  async function run(
+    action: () => Promise<unknown>,
+    note?: string,
+    refresh?: () => Promise<void>,
+  ) {
     lock(true);
     try {
       await action();
       await reload();
+      if (refresh) await refresh();
       if (note) notify({ text: note });
     } catch (e) {
       notify({ text: message(e), error: true });
@@ -274,11 +381,35 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
   }
   async function mutate(action: () => Promise<unknown>, note?: string) {
     if (!signed) {
-      pending.current = action;
+      pending.current = { action, note };
       show(true);
       return;
     }
     await run(action, note);
+  }
+  async function mutateFavorite(action: () => Promise<unknown>, note?: string) {
+    if (!signed) {
+      pending.current = {
+        action: async () => {
+          await action();
+          setFavoritesLoading(true);
+          setFavoritesError("");
+          try {
+            const data = await shop.favorites();
+            setFavorites(data);
+          } catch (e) {
+            setFavoritesError(message(e));
+            throw e;
+          } finally {
+            setFavoritesLoading(false);
+          }
+        },
+        note,
+      };
+      show(true);
+      return;
+    }
+    await run(action, note, reloadFavorites);
   }
   function done(token: string) {
     sessionStorage.setItem(sessionKey, token);
@@ -287,7 +418,7 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
     show(false);
     const action = pending.current;
     pending.current = null;
-    if (action) void run(action, "Добавлено в корзину");
+    if (action) void run(action.action, action.note, action.refresh);
   }
   return (
     <Context.Provider
@@ -296,10 +427,19 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
         demo,
         signed,
         cart,
+        favorites,
+        user,
+        userLoading,
+        userError,
+        reloadUser,
+        favoritesLoading,
+        favoritesError,
+        reloadFavorites,
         loading,
         cartError,
         reload,
         mutate,
+        mutateFavorite,
         busy,
         signIn: () => show(true),
         checkedOut: () => {
@@ -320,18 +460,27 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
         >
           К содержанию
         </a>
-        <Header
-          logout={() => {
-            reset();
-            go("/");
-          }}
-        />
+        <Header />
         <main className="wrap" id="content" tabIndex={-1}>
           <Routes>
             <Route path="/" element={<Catalog />} />
             <Route path="/products/:id" element={<ProductPage />} />
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Checkout />} />
+            <Route path="/orders" element={<Orders />} />
+            <Route path="/favorites" element={<Favorites />} />
+            <Route path="/admin" element={<Admin />} />
+            <Route
+              path="/profile"
+              element={
+                <Profile
+                  logout={() => {
+                    reset();
+                    go("/");
+                  }}
+                />
+              }
+            />
             <Route path="/orders/:id" element={<Receipt />} />
             <Route
               path="*"
