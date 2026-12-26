@@ -131,11 +131,7 @@ function Header() {
           <span className="demo">Демо</span>
         ) : (
           !signed && (
-            <button
-              className="account"
-              onClick={signIn}
-              aria-label="Войти"
-            >
+            <button className="account" onClick={signIn} aria-label="Войти">
               <UserRound />
               <span>Войти</span>
             </button>
@@ -484,7 +480,7 @@ export function App({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
                   }}
                 />
               }
-/>
+            />
             <Route path="/orders/:id" element={<Receipt />} />
             <Route
               path="*"
