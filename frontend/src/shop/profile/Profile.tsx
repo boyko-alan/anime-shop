@@ -10,14 +10,8 @@ import {
 import { useShop } from "../useShop";
 
 export function Profile({ logout }: { logout: () => void }) {
-  const {
-    signed,
-    signIn,
-    user,
-    userLoading,
-    userError,
-    reloadUser,
-  } = useShop();
+  const { signed, signIn, user, userLoading, userError, reloadUser } =
+    useShop();
 
   if (!signed) {
     return (
@@ -66,17 +60,23 @@ export function Profile({ logout }: { logout: () => void }) {
 
             <div className="profileDetails">
               <div className="profileField">
-                <span><UserRound size={17} /> Имя</span>
+                <span>
+                  <UserRound size={17} /> Имя
+                </span>
                 <strong>{user.name}</strong>
               </div>
 
               <div className="profileField">
-                <span><Mail size={17} /> Электронная почта</span>
+                <span>
+                  <Mail size={17} /> Электронная почта
+                </span>
                 <strong>{user.email}</strong>
               </div>
 
               <div className="profileField">
-                <span><ShieldCheck size={17} /> Тип аккаунта</span>
+                <span>
+                  <ShieldCheck size={17} /> Тип аккаунта
+                </span>
                 <strong>
                   {user.role === "admin" ? "Администратор" : "Пользователь"}
                 </strong>
